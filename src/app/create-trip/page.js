@@ -33,6 +33,23 @@ export default function CreateTripPage() {
         return () => unsubscribe();
     }, [router]);
 
+    useEffect(() => {
+        // Read query params from URL without triggering Next.js suspense warnings
+        if (typeof window !== "undefined") {
+            const params = new URLSearchParams(window.location.search);
+            const destination = params.get("destination");
+            const startDate = params.get("startDate");
+            
+            if (destination || startDate) {
+                setFormData(prev => ({
+                    ...prev,
+                    ...(destination && { destination }),
+                    ...(startDate && { startDate })
+                }));
+            }
+        }
+    }, []);
+
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
     };

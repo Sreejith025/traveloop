@@ -135,13 +135,13 @@ export default function Dashboard() {
                                 <p className="text-slate-500 text-sm">You have no upcoming trips.</p>
                             ) : (
                                 recentTrips.map(trip => (
-                                    <div key={trip.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                        <div className="bg-white p-2 rounded-lg text-indigo-500 shadow-sm"><Calendar size={16}/></div>
+                                    <Link key={trip.id} href={`/trip/${trip.id}/view`} className="flex items-center gap-3 p-3 bg-slate-50 hover:bg-indigo-50 rounded-xl border border-slate-100 hover:border-indigo-100 transition-colors group">
+                                        <div className="bg-white p-2 rounded-lg text-indigo-500 shadow-sm group-hover:bg-indigo-100 transition-colors"><Calendar size={16}/></div>
                                         <div>
-                                            <p className="font-semibold text-slate-800 text-sm line-clamp-1">{trip.name}</p>
+                                            <p className="font-semibold text-slate-800 text-sm line-clamp-1 group-hover:text-indigo-700 transition-colors">{trip.name}</p>
                                             <p className="text-xs text-slate-500">{trip.startDate}</p>
                                         </div>
-                                    </div>
+                                    </Link>
                                 ))
                             )}
                         </div>

@@ -135,16 +135,20 @@ export default function MyTripsPage() {
 
                                     <div className="mt-auto flex gap-3 pt-4 border-t border-slate-100">
                                         <Link 
-                                            href={`/trip/${trip.id}`} 
+                                            href={`/trip/${trip.id}/view`} 
                                             className="flex-1 flex items-center justify-center gap-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 py-2.5 rounded-xl font-semibold transition-colors"
                                         >
                                             <ExternalLink size={18} />
                                             View
                                         </Link>
                                         
-                                        <button className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors">
+                                        <Link 
+                                            href={`/trip/${trip.id}`}
+                                            className="p-2.5 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
+                                            title="Edit Itinerary"
+                                        >
                                             <Edit size={20} />
-                                        </button>
+                                        </Link>
                                         
                                         <button onClick={() => handleDelete(trip.id)} className="p-2.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors">
                                             <Trash2 size={20} />

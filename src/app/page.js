@@ -11,6 +11,8 @@ import { Plane, MapPinned, Wallet, NotebookPen, Search, Calendar, User, LogOut }
 export default function Home() {
   const [user, setUser] = useState(null);
   const router = useRouter();
+  const [searchDestination, setSearchDestination] = useState("");
+  const [searchDate, setSearchDate] = useState("");
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(
@@ -26,6 +28,13 @@ export default function Home() {
   const handleLogout = async () => {
     await signOut(auth);
     router.push("/login");
+  };
+
+  const handleSearch = () => {
+    const params = new URLSearchParams();
+    if (searchDestination) params.append("destination", searchDestination);
+    if (searchDate) params.append("startDate", searchDate);
+    router.push(`/create-trip?${params.toString()}`);
   };
 
   return (
@@ -136,6 +145,8 @@ export default function Home() {
                 <input
                   type="text"
                   placeholder="Where do you want to go?"
+                  value={searchDestination}
+                  onChange={(e) => setSearchDestination(e.target.value)}
                   className="w-full outline-none font-medium text-lg placeholder-slate-400 bg-transparent"
                 />
               </div>
@@ -146,11 +157,16 @@ export default function Home() {
                 <Calendar className="text-blue-500" size={24} />
                 <input
                   type="date"
+                  value={searchDate}
+                  onChange={(e) => setSearchDate(e.target.value)}
                   className="w-full outline-none font-medium text-lg text-slate-500 bg-transparent uppercase"
                 />
               </div>
 
-              <button className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 md:py-3.5 rounded-2xl md:rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all">
+              <button 
+                onClick={handleSearch}
+                className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 md:py-3.5 rounded-2xl md:rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all"
+              >
                 Search
               </button>
 

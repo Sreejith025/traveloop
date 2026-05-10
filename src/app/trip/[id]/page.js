@@ -5,8 +5,10 @@ import { auth } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { getTripById, updateTripStops } from "@/lib/tripService";
-import { Plane, Calendar, MapPin, ArrowLeft, Loader2, Plus, ArrowUp, ArrowDown, Trash2, Map } from "lucide-react";
+import { Plane, Calendar, MapPin, ArrowLeft, Loader2, Plus, ArrowUp, ArrowDown, Trash2, Map, Search, Globe, ChevronRight, Compass, DollarSign, Clock, X, Luggage } from "lucide-react";
 import Link from "next/link";
+import { citiesData } from "@/data/cities";
+import { activitiesData } from "@/data/activities";
 
 export default function ItineraryBuilderPage({ params }) {
     const unwrappedParams = use(params);
@@ -20,11 +22,20 @@ export default function ItineraryBuilderPage({ params }) {
     
     // Add Stop Modal State
     const [showAddStop, setShowAddStop] = useState(false);
-    const [newStop, setNewStop] = useState({ city: "", startDate: "", endDate: "" });
+    const [searchQuery, setSearchQuery] = useState("");
+    const [selectedRegion, setSelectedRegion] = useState("All");
+    const [selectedCity, setSelectedCity] = useState(null);
+    const [newStopDates, setNewStopDates] = useState({ startDate: "", endDate: "" });
 
-    // Activity State (Placeholder for Phase 2b)
+    // Activity State
     const [addingActivityTo, setAddingActivityTo] = useState(null);
-    const [newActivity, setNewActivity] = useState("");
+    const [newActivity, setNewActivity] = useState({ name: "", time: "", cost: "" });
+
+    // Activity Search Modal State
+    const [showActivitySearch, setShowActivitySearch] = useState(false);
+    const [activeStopForActivities, setActiveStopForActivities] = useState(null);
+    const [activityTypeFilter, setActivityTypeFilter] = useState("All");
+    const [activitySearchQuery, setActivitySearchQuery] = useState("");
 
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -71,21 +82,27 @@ export default function ItineraryBuilderPage({ params }) {
     // --- Stop Management ---
 
     const handleAddStop = () => {
-        if (!newStop.city || !newStop.startDate || !newStop.endDate) {
-            alert("Please fill all fields");
+        if (!selectedCity || !newStopDates.startDate || !newStopDates.endDate) {
+            alert("Please select a city and dates.");
             return;
         }
         
         const stopEntry = {
             id: Date.now().toString(),
-            city: newStop.city,
-            startDate: newStop.startDate,
-            endDate: newStop.endDate,
+            city: selectedCity.name,
+            country: selectedCity.country,
+            startDate: newStopDates.startDate,
+            endDate: newStopDates.endDate,
             activities: []
         };
 
         setStops([...stops, stopEntry]);
-        setNewStop({ city: "", startDate: "", endDate: "" });
+        
+        // Reset Search Modal State
+        setSelectedCity(null);
+        setSearchQuery("");
+        setSelectedRegion("All");
+        setNewStopDates({ startDate: "", endDate: "" });
         setShowAddStop(false);
     };
 
@@ -112,24 +129,42 @@ export default function ItineraryBuilderPage({ params }) {
         setStops(newStops);
     };
 
-    // --- Activity Management (Basic Version) ---
+    // --- Activity Management ---
 
     const handleAddActivity = (stopId) => {
-        if (!newActivity) return;
+        if (!newActivity.name) return;
         
         const updatedStops = stops.map(stop => {
             if (stop.id === stopId) {
                 return {
                     ...stop,
-                    activities: [...(stop.activities || []), newActivity]
+                    activities: [...(stop.activities || []), { ...newActivity }]
                 };
             }
             return stop;
         });
 
         setStops(updatedStops);
-        setNewActivity("");
+        setNewActivity({ name: "", time: "", cost: "" });
         setAddingActivityTo(null);
+    };
+
+    const handleAddActivityFromSearch = (activity) => {
+        if (!activeStopForActivities) return;
+        
+        const updatedStops = stops.map(stop => {
+            if (stop.id === activeStopForActivities.id) {
+                return {
+                    ...stop,
+                    activities: [...(stop.activities || []), { name: activity.name, time: activity.duration, cost: activity.cost }]
+                };
+            }
+            return stop;
+        });
+
+        setStops(updatedStops);
+        // Optional: Close modal after adding, or leave open to add multiple
+        // setShowActivitySearch(false);
     };
 
     const handleRemoveActivity = (stopId, activityIndex) => {
@@ -170,12 +205,28 @@ export default function ItineraryBuilderPage({ params }) {
                     </div>
                 </div>
 
-                <button
-                    onClick={handleSaveItinerary}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-bold transition-all shadow-md hover:shadow-lg"
-                >
-                    Save Changes
-                </button>
+                <div className="flex items-center gap-3">
+                    <Link
+                        href={`/trip/${trip.id}/packing`}
+                        className="flex items-center gap-2 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 px-5 py-2.5 rounded-xl font-bold transition-all"
+                    >
+                        <Luggage size={18} />
+                        Packing
+                    </Link>
+                    <Link
+                        href={`/trip/${trip.id}/budget`}
+                        className="flex items-center gap-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 px-5 py-2.5 rounded-xl font-bold transition-all"
+                    >
+                        <DollarSign size={18} />
+                        Budget
+                    </Link>
+                    <button
+                        onClick={handleSaveItinerary}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl font-bold transition-all shadow-md hover:shadow-lg"
+                    >
+                        Save Changes
+                    </button>
+                </div>
             </nav>
 
             {/* Header Area */}
@@ -248,29 +299,55 @@ export default function ItineraryBuilderPage({ params }) {
                                     <div className="mt-4">
                                         <h5 className="font-bold text-slate-700 mb-3 flex items-center justify-between">
                                             Activities
-                                            {addingActivityTo !== stop.id && (
+                                            <div className="flex items-center gap-2">
                                                 <button 
-                                                    onClick={() => setAddingActivityTo(stop.id)}
-                                                    className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                                                    onClick={() => {
+                                                        setActiveStopForActivities(stop);
+                                                        setShowActivitySearch(true);
+                                                    }}
+                                                    className="text-sm text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-semibold bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors"
                                                 >
-                                                    <Plus size={16} /> Add
+                                                    <Compass size={16} /> Browse
                                                 </button>
-                                            )}
+                                                {addingActivityTo !== stop.id && (
+                                                    <button 
+                                                        onClick={() => setAddingActivityTo(stop.id)}
+                                                        className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1 font-semibold bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors"
+                                                    >
+                                                        <Plus size={16} /> Custom
+                                                    </button>
+                                                )}
+                                            </div>
                                         </h5>
                                         
                                         {stop.activities && stop.activities.length > 0 ? (
-                                            <ul className="space-y-2 mb-4">
-                                                {stop.activities.map((act, actIdx) => (
-                                                    <li key={actIdx} className="flex justify-between items-center bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-100">
-                                                        <span className="text-slate-700 font-medium">{act}</span>
-                                                        <button 
-                                                            onClick={() => handleRemoveActivity(stop.id, actIdx)}
-                                                            className="text-slate-400 hover:text-red-500"
-                                                        >
-                                                            <Trash2 size={16} />
-                                                        </button>
-                                                    </li>
-                                                ))}
+                                            <ul className="space-y-3 mb-4">
+                                                {stop.activities.map((act, actIdx) => {
+                                                    // Handle backward compatibility if act is just a string
+                                                    const isString = typeof act === 'string';
+                                                    const actName = isString ? act : act.name;
+                                                    const actTime = isString ? '' : act.time;
+                                                    const actCost = isString ? '' : act.cost;
+
+                                                    return (
+                                                        <li key={actIdx} className="flex justify-between items-center bg-slate-50 px-4 py-3 rounded-xl border border-slate-100">
+                                                            <div>
+                                                                <span className="text-slate-800 font-bold block">{actName}</span>
+                                                                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1 font-medium">
+                                                                    {actTime && <span>{actTime}</span>}
+                                                                    {actTime && actCost && <span>•</span>}
+                                                                    {actCost && <span>${actCost}</span>}
+                                                                </div>
+                                                            </div>
+                                                            <button 
+                                                                onClick={() => handleRemoveActivity(stop.id, actIdx)}
+                                                                className="text-slate-400 hover:text-red-500 p-2"
+                                                            >
+                                                                <Trash2 size={18} />
+                                                            </button>
+                                                        </li>
+                                                    );
+                                                })}
                                             </ul>
                                         ) : (
                                             <p className="text-sm text-slate-400 italic mb-4">No activities planned yet.</p>
@@ -278,27 +355,46 @@ export default function ItineraryBuilderPage({ params }) {
 
                                         {/* Add Activity Inline Form */}
                                         {addingActivityTo === stop.id && (
-                                            <div className="flex gap-2">
+                                            <div className="flex flex-col md:flex-row gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                                                 <input 
                                                     type="text" 
-                                                    value={newActivity}
-                                                    onChange={(e) => setNewActivity(e.target.value)}
-                                                    placeholder="e.g. Visit Eiffel Tower" 
-                                                    className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-blue-500 text-sm"
+                                                    value={newActivity.name}
+                                                    onChange={(e) => setNewActivity({...newActivity, name: e.target.value})}
+                                                    placeholder="Activity Name (e.g. Eiffel Tower)" 
+                                                    className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-blue-500 text-sm font-medium"
                                                     autoFocus
                                                 />
-                                                <button 
-                                                    onClick={() => handleAddActivity(stop.id)}
-                                                    className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700"
-                                                >
-                                                    Save
-                                                </button>
-                                                <button 
-                                                    onClick={() => setAddingActivityTo(null)}
-                                                    className="bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-slate-300"
-                                                >
-                                                    Cancel
-                                                </button>
+                                                <input 
+                                                    type="time" 
+                                                    value={newActivity.time}
+                                                    onChange={(e) => setNewActivity({...newActivity, time: e.target.value})}
+                                                    className="w-full md:w-32 bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-blue-500 text-sm font-medium text-slate-600"
+                                                />
+                                                <input 
+                                                    type="number" 
+                                                    value={newActivity.cost}
+                                                    onChange={(e) => setNewActivity({...newActivity, cost: e.target.value})}
+                                                    placeholder="Cost ($)" 
+                                                    className="w-full md:w-24 bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-blue-500 text-sm font-medium"
+                                                />
+                                                
+                                                <div className="flex gap-2 w-full md:w-auto mt-2 md:mt-0">
+                                                    <button 
+                                                        onClick={() => handleAddActivity(stop.id)}
+                                                        className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors"
+                                                    >
+                                                        Save
+                                                    </button>
+                                                    <button 
+                                                        onClick={() => {
+                                                            setAddingActivityTo(null);
+                                                            setNewActivity({ name: "", time: "", cost: "" });
+                                                        }}
+                                                        className="bg-slate-200 text-slate-700 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-slate-300 transition-colors"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -340,62 +436,236 @@ export default function ItineraryBuilderPage({ params }) {
                 )}
             </main>
 
-            {/* Add Stop Modal */}
+            {/* Add Stop Modal (City Search) */}
             {showAddStop && (
                 <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl">
-                        <h3 className="text-2xl font-bold text-slate-800 mb-6">Add New Stop</h3>
+                    <div className="bg-white rounded-3xl overflow-hidden max-w-2xl w-full shadow-2xl flex flex-col max-h-[90vh]">
                         
-                        <div className="space-y-4">
+                        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                            <h3 className="text-2xl font-bold text-slate-800">
+                                {selectedCity ? "Select Travel Dates" : "Add New Stop"}
+                            </h3>
+                            <button 
+                                onClick={() => {
+                                    setShowAddStop(false);
+                                    setSelectedCity(null);
+                                }}
+                                className="text-slate-400 hover:text-slate-600 font-bold px-3 py-1 bg-slate-200 rounded-lg"
+                            >
+                                Close
+                            </button>
+                        </div>
+
+                        {!selectedCity ? (
+                            <div className="flex flex-col flex-1 overflow-hidden">
+                                <div className="p-6 border-b border-slate-100">
+                                    <div className="relative mb-4">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                            <Search size={20} className="text-slate-400" />
+                                        </div>
+                                        <input 
+                                            type="text" 
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            placeholder="Search cities by name or country..."
+                                            className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium"
+                                        />
+                                    </div>
+                                    
+                                    <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+                                        {["All", "Europe", "Asia", "North America", "South America", "Africa", "Oceania"].map(region => (
+                                            <button 
+                                                key={region}
+                                                onClick={() => setSelectedRegion(region)}
+                                                className={`px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors border ${selectedRegion === region ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                                            >
+                                                {region}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="p-6 overflow-y-auto flex-1 bg-slate-50">
+                                    <div className="grid sm:grid-cols-2 gap-4">
+                                        {citiesData
+                                            .filter(city => selectedRegion === "All" || city.region === selectedRegion)
+                                            .filter(city => city.name.toLowerCase().includes(searchQuery.toLowerCase()) || city.country.toLowerCase().includes(searchQuery.toLowerCase()))
+                                            .map(city => (
+                                                <div 
+                                                    key={city.id} 
+                                                    onClick={() => setSelectedCity(city)}
+                                                    className="bg-white rounded-2xl p-3 flex gap-4 cursor-pointer hover:shadow-md hover:-translate-y-0.5 border border-slate-100 transition-all group"
+                                                >
+                                                    <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-slate-200">
+                                                        <img src={city.image} alt={city.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                                                    </div>
+                                                    <div className="flex-1 py-1">
+                                                        <h4 className="font-bold text-slate-800 text-lg leading-tight mb-1">{city.name}</h4>
+                                                        <p className="text-sm font-medium text-slate-500 mb-2">{city.country}</p>
+                                                        <div className="flex items-center gap-3 text-xs font-bold text-slate-400">
+                                                            <span className="text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-md">{city.costIndex}</span>
+                                                            <span className="flex items-center gap-1"><Globe size={12}/> {city.popularity}/100</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-8">
+                                <div className="flex items-center gap-6 mb-8 bg-blue-50 p-4 rounded-2xl border border-blue-100">
+                                    <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 bg-slate-200 shadow-md">
+                                        <img src={selectedCity.image} alt={selectedCity.name} className="w-full h-full object-cover" />
+                                    </div>
+                                    <div>
+                                        <h4 className="text-3xl font-extrabold text-blue-900 mb-1">{selectedCity.name}</h4>
+                                        <p className="font-semibold text-blue-600 flex items-center gap-2"><MapPin size={16}/> {selectedCity.country}</p>
+                                    </div>
+                                </div>
+                                
+                                <div className="grid grid-cols-2 gap-6 mb-8">
+                                    <div>
+                                        <label className="block mb-2 font-bold text-slate-700">Start Date</label>
+                                        <input 
+                                            type="date" 
+                                            value={newStopDates.startDate}
+                                            onChange={(e) => setNewStopDates({...newStopDates, startDate: e.target.value})}
+                                            className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium text-slate-600"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block mb-2 font-bold text-slate-700">End Date</label>
+                                        <input 
+                                            type="date" 
+                                            value={newStopDates.endDate}
+                                            onChange={(e) => setNewStopDates({...newStopDates, endDate: e.target.value})}
+                                            className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium text-slate-600"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-4">
+                                    <button 
+                                        onClick={() => setSelectedCity(null)}
+                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 py-3.5 px-6 rounded-xl font-bold transition-colors"
+                                    >
+                                        Back
+                                    </button>
+                                    <button 
+                                        onClick={handleAddStop}
+                                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3.5 rounded-xl font-bold text-lg shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
+                                    >
+                                        Add {selectedCity.name} to Trip
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Activity Search Modal */}
+            {showActivitySearch && activeStopForActivities && (
+                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl overflow-hidden max-w-4xl w-full shadow-2xl flex flex-col max-h-[90vh]">
+                        
+                        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                             <div>
-                                <label className="block mb-2 font-semibold text-slate-700">City</label>
+                                <h3 className="text-2xl font-bold text-slate-800">Browse Activities</h3>
+                                <p className="text-slate-500 font-medium flex items-center gap-1 mt-1"><MapPin size={16}/> {activeStopForActivities.city}</p>
+                            </div>
+                            <button 
+                                onClick={() => {
+                                    setShowActivitySearch(false);
+                                    setActiveStopForActivities(null);
+                                }}
+                                className="text-slate-400 hover:text-slate-600 p-2 bg-slate-200 rounded-full transition-colors"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row gap-4 items-center bg-white">
+                            <div className="relative flex-1 w-full">
+                                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                    <Search size={20} className="text-slate-400" />
+                                </div>
                                 <input 
                                     type="text" 
-                                    value={newStop.city}
-                                    onChange={(e) => setNewStop({...newStop, city: e.target.value})}
-                                    placeholder="e.g. Rome, Italy"
-                                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium"
+                                    value={activitySearchQuery}
+                                    onChange={(e) => setActivitySearchQuery(e.target.value)}
+                                    placeholder="Search experiences..."
+                                    className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium"
                                 />
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block mb-2 font-semibold text-slate-700">Start Date</label>
-                                    <input 
-                                        type="date" 
-                                        value={newStop.startDate}
-                                        onChange={(e) => setNewStop({...newStop, startDate: e.target.value})}
-                                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium text-slate-600"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block mb-2 font-semibold text-slate-700">End Date</label>
-                                    <input 
-                                        type="date" 
-                                        value={newStop.endDate}
-                                        onChange={(e) => setNewStop({...newStop, endDate: e.target.value})}
-                                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500 transition-all font-medium text-slate-600"
-                                    />
-                                </div>
+                            <div className="flex gap-2 overflow-x-auto w-full sm:w-auto scrollbar-hide pb-2 sm:pb-0">
+                                {["All", "Sightseeing", "Food", "Adventure", "Culture"].map(type => (
+                                    <button 
+                                        key={type}
+                                        onClick={() => setActivityTypeFilter(type)}
+                                        className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-colors border ${activityTypeFilter === type ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                                    >
+                                        {type}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
-                        <div className="flex gap-4 mt-8">
-                            <button 
-                                onClick={() => setShowAddStop(false)}
-                                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-3 rounded-xl font-bold transition-colors"
-                            >
-                                Cancel
-                            </button>
-                            <button 
-                                onClick={handleAddStop}
-                                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-bold transition-colors"
-                            >
-                                Add Stop
-                            </button>
+                        <div className="p-6 overflow-y-auto flex-1 bg-slate-50/50">
+                            <div className="grid md:grid-cols-2 gap-6">
+                                {activitiesData
+                                    .filter(act => act.city === activeStopForActivities.city)
+                                    .filter(act => activityTypeFilter === "All" || act.type === activityTypeFilter)
+                                    .filter(act => act.name.toLowerCase().includes(activitySearchQuery.toLowerCase()))
+                                    .map(activity => (
+                                        <div key={activity.id} className="bg-white rounded-2xl overflow-hidden border border-slate-200 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col group">
+                                            <div className="h-48 overflow-hidden relative">
+                                                <img src={activity.image} alt={activity.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                                                <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-md px-3 py-1 rounded-lg text-xs font-bold text-slate-700 shadow-sm">
+                                                    {activity.type}
+                                                </div>
+                                            </div>
+                                            <div className="p-5 flex-1 flex flex-col">
+                                                <h4 className="font-extrabold text-lg text-slate-800 mb-2 leading-tight">{activity.name}</h4>
+                                                <p className="text-sm text-slate-500 mb-4 line-clamp-2">{activity.description}</p>
+                                                
+                                                <div className="mt-auto flex items-center justify-between">
+                                                    <div className="flex flex-col gap-1">
+                                                        <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-600">
+                                                            <DollarSign size={16} /> {activity.cost}
+                                                        </div>
+                                                        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                                                            <Clock size={14} /> {activity.duration}
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    <button 
+                                                        onClick={() => {
+                                                            handleAddActivityFromSearch(activity);
+                                                        }}
+                                                        className="bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm active:scale-95 flex items-center gap-2"
+                                                    >
+                                                        <Plus size={18} /> Add
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                            </div>
+                            
+                            {activitiesData.filter(act => act.city === activeStopForActivities.city).length === 0 && (
+                                <div className="text-center py-12">
+                                    <Compass className="mx-auto text-slate-300 mb-4" size={48} />
+                                    <h4 className="text-lg font-bold text-slate-700 mb-2">No activities found</h4>
+                                    <p className="text-slate-500">We don't have curated activities for {activeStopForActivities.city} yet. You can still add custom ones!</p>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
             )}
+
 
         </div>
     );

@@ -68,3 +68,25 @@ export const updateTripStops = async (tripId, stops) => {
         throw error;
     }
 };
+
+export const updateTripBudget = async (tripId, budgetData) => {
+    try {
+        const tripRef = doc(db, "trips", tripId);
+        await updateDoc(tripRef, { budget: budgetData });
+        return true;
+    } catch (error) {
+        console.error("Error updating trip budget: ", error);
+        throw error;
+    }
+};
+
+export const updateTripPackingList = async (tripId, packingList) => {
+    try {
+        const tripRef = doc(db, "trips", tripId);
+        await updateDoc(tripRef, { packingList });
+        return true;
+    } catch (error) {
+        console.error("Error updating trip packing list: ", error);
+        throw error;
+    }
+};
